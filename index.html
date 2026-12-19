@@ -335,11 +335,7 @@ async function joinRoom() {
    return;
   }
 
- const data=snap.val();
-if(data.active || (data.gameNumber || 0)>0 || data.finished) {
- document.getElementById("playerSetupMessage").textContent="This game has already started.";
- return;
-}
+  const data=snap.val();
 
   await db.ref("rooms/"+room+"/players/"+myId).set({
    name:myName,
