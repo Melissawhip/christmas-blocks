@@ -1,0 +1,598 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Christmas Picture Bingo</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<style>
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  padding:18px;
+  background:#f4f6f2;
+  color:#26332c;
+  font-family:Arial,sans-serif;
+}
+header {
+  background:#174b35;
+  color:white;
+  padding:22px;
+  border-radius:14px;
+  text-align:center;
+}
+h1 { margin:0 0 8px; }
+h2 { color:#174b35; }
+.panel {
+  background:white;
+  border-radius:12px;
+  padding:18px;
+  margin:16px auto;
+  max-width:850px;
+  box-shadow:0 2px 8px #0001;
+}
+button {
+  background:#b52b35;
+  color:white;
+  border:0;
+  border-radius:8px;
+  padding:12px 18px;
+  font-size:16px;
+  cursor:pointer;
+  margin:5px;
+}
+button:disabled { opacity:.45; cursor:not-allowed; }
+input {
+  padding:12px;
+  font-size:17px;
+  border:1px solid #aaa;
+  border-radius:7px;
+  margin:5px;
+  max-width:100%;
+}
+.hidden { display:none !important; }
+.center { text-align:center; }
+.big { font-size:26px; font-weight:bold; }
+#roomCode { color:#b52b35; font-size:32px; font-weight:bold; }
+#calledPicture { font-size:100px; padding:15px; }
+#card {
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:4px;
+  max-width:520px;
+  margin:15px auto;
+}
+.square {
+  background:#fff;
+  border:1px solid #b9c4bb;
+  border-radius:7px;
+  aspect-ratio:1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-direction:column;
+  font-size:clamp(23px,5vw,40px);
+  cursor:pointer;
+  position:relative;
+}
+.square small { font-size:9px; }
+.square.marked { background:#bce5c9; border:3px solid #24804a; }
+.square.free { background:#f9e5a8; }
+.square.called { outline:2px solid #24804a; }
+.square:disabled { cursor:default; }
+table { width:100%; border-collapse:collapse; }
+td,th { padding:9px; border-bottom:1px solid #ddd; text-align:left; }
+#message { font-weight:bold; color:#174b35; margin:12px; }
+#playersList { line-height:1.9; }
+.small { font-size:13px; color:#666; }
+@media(max-width:500px) {
+ body { padding:8px; }
+ .panel { padding:12px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🎄 Christmas Picture Bingo 🎄</h1>
+<p>Six Games • Christmas Pictures • 300 Points Per Win</p>
+</header>
+
+<div class="panel center" id="home">
+<h2>Welcome to Christmas Bingo!</h2>
+<p>Choose whether you are hosting or playing.</p>
+
+<button onclick="showHost()">HOST GAME</button>
+<button onclick="showPlayer()">JOIN GAME</button>
+<div id="message"></div>
+</div>
+
+<div class="panel hidden" id="hostSetup">
+<h2>Host Your Game</h2>
+<label>Host name:</label><br>
+<input id="hostName" placeholder="Your name">
+<br>
+<button onclick="createRoom()">Create Bingo Game</button>
+<div id="hostSetupMessage"></div>
+</div>
+
+<div class="panel hidden" id="playerSetup">
+<h2>Join Christmas Bingo</h2>
+<input id="playerName" placeholder="Your name"><br>
+<input id="joinCode" placeholder="4-letter game code" maxlength="4">
+<br>
+<button onclick="joinRoom()">Join Game</button>
+<div id="playerSetupMessage"></div>
+</div>
+
+<div class="panel hidden" id="gameArea">
+
+<div class="center">
+<h2>🎄 Christmas Bingo 🎄</h2>
+<p>Game Room: <span id="roomCode"></span></p>
+<p id="gameStatus">Waiting for host...</p>
+</div>
+
+<div id="hostControls" class="hidden">
+<div class="center">
+<h2>Host Control Panel</h2>
+<p id="gameTitle"></p>
+<div id="calledPicture">🎄</div>
+<p id="calledName">Ready to play!</p>
+<button id="callButton" onclick="callPicture()">CALL NEXT PICTURE</button>
+<button id="startButton" onclick="startGame()">START / NEXT GAME</button>
+<button onclick="showScores()">REFRESH SCORES</button>
+</div>
+
+<h3>Players in the game</h3>
+<div id="playersList"></div>
+<h3>Pictures already called</h3>
+<div id="calledList"></div>
+<div id="hostScores"></div>
+</div>
+
+<div id="playerControls" class="hidden">
+<div class="center">
+<h2 id="playerGreeting"></h2>
+<p>Tap a picture when the host calls it.</p>
+<p id="playerGameTitle"></p>
+<div id="playerCalled">Waiting for the next picture...</div>
+</div>
+
+<div id="card"></div>
+<p class="center small">The gold square in the middle is FREE.</p>
+<div class="center" id="playerMessage"></div>
+</div>
+
+<div class="center">
+<p id="winnerMessage"></p>
+</div>
+
+</div>
+
+<script>
+// YOUR FIREBASE PROJECT CONFIGURATION
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDwvAHtjpAnpXirQzroDslHmKlf-UKNh8w",
+  authDomain: "christmas-blocks-b4f05.firebaseapp.com",
+  databaseURL: "https://christmas-blocks-b4f05-default-rtdb.firebaseio.com",
+  projectId: "christmas-blocks-b4f05",
+  storageBucket: "christmas-blocks-b4f05.firebasestorage.app",
+  messagingSenderId: "736183816556",
+  appId: "1:736183816556:web:6a2602b1a5ac6eac232349"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// CHRISTMAS PICTURE COLLECTION
+
+const pictures = [
+ ["🎅","Santa"],["🤶","Mrs. Claus"],["🦌","Reindeer"],
+ ["🎄","Christmas Tree"],["⛄","Snowman"],["🎁","Present"],
+ ["🔔","Bell"],["⭐","Star"],["❄️","Snowflake"],
+ ["🛷","Sleigh"],["🧦","Stocking"],["🍬","Candy Cane"],
+ ["🕯️","Candle"],["🧝","Elf"],["🦃","Turkey"],
+ ["🍪","Cookie"],["🥛","Milk"],["🎀","Ribbon"],
+ ["🏠","Gingerbread House"],["🧤","Mittens"],["🧣","Scarf"],
+ ["🛎️","Jingle Bell"],["🕊️","Dove"],["🌟","Christmas Star"],
+ ["🎶","Music"],["🥁","Drum"],["🧸","Toy Bear"],
+ ["👼","Angel"],["🎠","Toy Horse"],["🪵","Yule Log"],
+ ["🍭","Lollipop"],["🧁","Cupcake"],["🧑‍🎄","Santa Claus"],
+ ["🦊","Fox"],["🐧","Penguin"],["🐻‍❄️","Polar Bear"],
+ ["🌲","Evergreen"],["🏮","Lantern"],["🧵","Garland"],
+ ["🥜","Nuts"],["🍊","Orange"],["🧀","Cheese"],
+ ["🦉","Owl"],["🧦","Christmas Stocking"],["🎇","Sparkler"],
+ ["💝","Gift Heart"],["🪽","Wings"],["☃️","Snowman"]
+];
+
+let room = "";
+let myId = "";
+let myName = "";
+let isHost = false;
+let myCard = [];
+let myMarks = [];
+let currentGame = 0;
+let currentState = null;
+let playerData = {};
+let roomListener = null;
+let playersListener = null;
+let myPlayerListener = null;
+
+const gameNames = [
+ "Game 1 - Regular Bingo",
+ "Game 2 - Regular Bingo",
+ "Game 3 - Regular Bingo",
+ "Game 4 - Regular Bingo",
+ "Game 5 - Four Corners",
+ "Game 6 - Blackout"
+];
+
+function showHost() {
+ document.getElementById("home").classList.add("hidden");
+ document.getElementById("hostSetup").classList.remove("hidden");
+}
+
+function showPlayer() {
+ document.getElementById("home").classList.add("hidden");
+ document.getElementById("playerSetup").classList.remove("hidden");
+}
+
+function randomId() {
+ return Math.random().toString(36).substring(2,10);
+}
+
+function shuffle(arr) {
+ let a=[...arr];
+ for(let i=a.length-1;i>0;i--) {
+  let j=Math.floor(Math.random()*(i+1));
+  [a[i],a[j]]=[a[j],a[i]];
+ }
+ return a;
+}
+
+function makeCard() {
+ let chosen=shuffle(pictures).slice(0,24);
+ let card=[];
+ let k=0;
+ for(let i=0;i<25;i++) {
+  if(i===12) card.push({emoji:"⭐",name:"FREE",free:true});
+  else card.push({
+   emoji:chosen[k][0],
+   name:chosen[k][1],
+   free:false
+  });
+  if(i!==12) k++;
+ }
+ return card;
+}
+
+function showGame() {
+ document.getElementById("home").classList.add("hidden");
+ document.getElementById("hostSetup").classList.add("hidden");
+ document.getElementById("playerSetup").classList.add("hidden");
+ document.getElementById("gameArea").classList.remove("hidden");
+}
+
+async function createRoom() {
+ myName=document.getElementById("hostName").value.trim() || "Host";
+ room=Math.random().toString(36).substring(2,6).toUpperCase();
+ myId="host";
+ isHost=true;
+ myCard=makeCard();
+
+ try {
+  await db.ref("rooms/"+room).set({
+   host:myName,
+   active:false,
+   gameNumber:0,
+   called:[],
+   created:Date.now()
+  });
+
+  await db.ref("rooms/"+room+"/players/"+myId).set({
+   name:myName,
+   card:myCard,
+   marks:[12],
+   score:0,
+   wonGames:[]
+  });
+
+  showGame();
+  document.getElementById("hostControls").classList.remove("hidden");
+  document.getElementById("roomCode").textContent=room;
+  document.getElementById("gameStatus").textContent="Waiting for players";
+  listenToRoom();
+ } catch(e) {
+  document.getElementById("hostSetupMessage").textContent=e.message;
+ }
+}
+
+async function joinRoom() {
+ myName=document.getElementById("playerName").value.trim();
+ room=document.getElementById("joinCode").value.trim().toUpperCase();
+
+ if(!myName || !room) {
+  document.getElementById("playerSetupMessage").textContent="Enter your name and game code.";
+  return;
+ }
+
+ myId=randomId();
+ isHost=false;
+ myCard=makeCard();
+
+ try {
+  const snap=await db.ref("rooms/"+room).once("value");
+  if(!snap.exists()) {
+   document.getElementById("playerSetupMessage").textContent="Game not found. Check your code.";
+   return;
+  }
+
+  const data=snap.val();
+  if(data.active) {
+   document.getElementById("playerSetupMessage").textContent="This game has already started.";
+   return;
+  }
+
+  await db.ref("rooms/"+room+"/players/"+myId).set({
+   name:myName,
+   card:myCard,
+   marks:[12],
+   score:0,
+   wonGames:[]
+  });
+
+  showGame();
+  document.getElementById("playerControls").classList.remove("hidden");
+  document.getElementById("roomCode").textContent=room;
+  document.getElementById("playerGreeting").textContent="Welcome, "+myName+"!";
+  listenToRoom();
+  listenToMyPlayer();
+
+ } catch(e) {
+  document.getElementById("playerSetupMessage").textContent=e.message;
+ }
+}
+
+function listenToRoom() {
+ if(roomListener) db.ref("rooms/"+room).off("value",roomListener);
+ roomListener=snap=>{
+  if(!snap.exists()) return;
+  currentState=snap.val();
+  currentGame=currentState.gameNumber || 0;
+  updateGameScreen();
+ };
+ db.ref("rooms/"+room).on("value",roomListener);
+}
+
+function listenToMyPlayer() {
+ if(myPlayerListener) db.ref("rooms/"+room+"/players/"+myId).off("value",myPlayerListener);
+ myPlayerListener=snap=>{
+  if(!snap.exists()) return;
+  const p=snap.val();
+  myCard=p.card || [];
+  myMarks=p.marks || [12];
+  renderCard();
+  document.getElementById("playerMessage").textContent=
+   "Your score: "+(p.score||0)+" points";
+ };
+ db.ref("rooms/"+room+"/players/"+myId).on("value",myPlayerListener);
+}
+
+function updateGameScreen() {
+ if(!currentState) return;
+ const g=currentState.gameNumber || 0;
+ const active=!!currentState.active;
+ const called=currentState.called || [];
+
+ document.getElementById("gameStatus").textContent=
+  currentState.finished ? "All six games are finished!" :
+  active ? gameNames[g] : "Waiting for the host to start.";
+
+ if(isHost) {
+  document.getElementById("gameTitle").textContent=gameNames[g] || "Game complete";
+  document.getElementById("callButton").disabled=!active || called.length>=pictures.length;
+  document.getElementById("startButton").disabled=active;
+  document.getElementById("startButton").textContent=
+   g===0 ? "START GAME 1" : "START NEXT GAME";
+  document.getElementById("calledPicture").textContent=
+   called.length ? called[called.length-1].emoji : "🎄";
+  document.getElementById("calledName").textContent=
+   called.length ? called[called.length-1].name : "Ready to play!";
+  document.getElementById("calledList").textContent=
+   called.map(x=>x.emoji+" "+x.name).join("  ");
+ } else {
+  document.getElementById("playerGameTitle").textContent=gameNames[g] || "Game complete";
+  const last=called[called.length-1];
+  document.getElementById("playerCalled").textContent=
+   last ? "Now called: "+last.emoji+" "+last.name :
+   "Waiting for the host...";
+  renderCard();
+ }
+
+ document.getElementById("winnerMessage").textContent=
+  currentState.finished ? "🏆 All games complete! Check final scores." : "";
+ updatePlayerList();
+}
+
+async function startGame() {
+ if(!isHost) return;
+
+ const snap=await db.ref("rooms/"+room).once("value");
+ const data=snap.val();
+ let next=data.gameNumber || 0;
+
+ if(data.active) return;
+
+ if(next>=6) {
+  await db.ref("rooms/"+room).update({finished:true});
+  showScores();
+  return;
+ }
+
+ await db.ref("rooms/"+room).update({
+  gameNumber:next,
+  active:true,
+  finished:false,
+  called:[],
+  winners:{}
+ });
+
+ const ps=await db.ref("rooms/"+room+"/players").once("value");
+ const updates={};
+ ps.forEach(child=>{
+  updates[child.key+"/marks"]=[12];
+ });
+ await db.ref("rooms/"+room+"/players").update(updates);
+}
+
+async function callPicture() {
+ if(!isHost || !currentState || !currentState.active) return;
+
+ const called=currentState.called || [];
+ const available=pictures.filter(pic=>
+  !called.some(c=>c.emoji===pic[0])
+ );
+
+ if(!available.length) {
+  alert("All pictures have been called.");
+  return;
+ }
+
+ const chosen=available[Math.floor(Math.random()*available.length)];
+ await db.ref("rooms/"+room+"/called").set([
+  ...called,
+  {emoji:chosen[0],name:chosen[1]}
+ ]);
+}
+
+function renderCard() {
+ const container=document.getElementById("card");
+ if(!container || !myCard.length) return;
+
+ container.innerHTML="";
+ const called=currentState ? currentState.called || [] : [];
+
+ myCard.forEach((item,index)=>{
+  const btn=document.createElement("button");
+  btn.className="square";
+  btn.textContent=item.emoji;
+  btn.title=item.name;
+
+  if(index===12) {
+   btn.classList.add("free");
+   btn.disabled=true;
+  }
+
+  if(myMarks.includes(index)) btn.classList.add("marked");
+
+  if(called.some(c=>c.emoji===item.emoji) && index!==12) {
+   btn.classList.add("called");
+  }
+
+  if(!isHost) {
+   btn.onclick=()=>markSquare(index);
+  } else {
+   btn.disabled=true;
+  }
+
+  container.appendChild(btn);
+ });
+}
+
+async function markSquare(index) {
+ if(isHost || !currentState || !currentState.active) return;
+
+ if(myMarks.includes(index)) return;
+
+ const item=myCard[index];
+ const called=currentState.called || [];
+ if(!called.some(c=>c.emoji===item.emoji)) {
+  document.getElementById("playerMessage").textContent=
+   "Wait until the host calls that picture!";
+  return;
+ }
+
+ const newMarks=[...myMarks,index];
+ await db.ref("rooms/"+room+"/players/"+myId+"/marks").set(newMarks);
+
+ if(checkWin(newMarks,currentGame)) {
+  await awardWinner();
+ }
+}
+
+function checkWin(marks,game) {
+ if(game===4) {
+  return [0,4,20,24].every(x=>marks.includes(x));
+ }
+
+ if(game===5) {
+  return Array.from({length:25},(_,i)=>i).every(x=>marks.includes(x));
+ }
+
+ const lines=[];
+ for(let r=0;r<5;r++) {
+  lines.push([0,1,2,3,4].map(c=>r*5+c));
+ }
+ for(let c=0;c<5;c++) {
+  lines.push([0,1,2,3,4].map(r=>r*5+c));
+ }
+ lines.push([0,6,12,18,24]);
+ lines.push([4,8,12,16,20]);
+
+ return lines.some(line=>line.every(x=>marks.includes(x)));
+}
+
+async function awardWinner() {
+ const playerRef=db.ref("rooms/"+room+"/players/"+myId);
+
+ await playerRef.transaction(p=>{
+  if(!p) return p;
+  p.wonGames=p.wonGames || [];
+  if(p.wonGames.includes(currentGame)) return;
+  p.wonGames.push(currentGame);
+  p.score=(p.score||0)+300;
+  return p;
+ });
+
+ document.getElementById("playerMessage").textContent=
+  "🎉 BINGO! You won 300 points!";
+}
+
+function updatePlayerList() {
+ if(!isHost) return;
+
+ db.ref("rooms/"+room+"/players").once("value").then(snap=>{
+  playerData=snap.val() || {};
+  let html="<table><tr><th>Player</th><th>Score</th></tr>";
+
+  Object.values(playerData).forEach(p=>{
+   html+="<tr><td>"+escapeHtml(p.name)+"</td><td>"+(p.score||0)+"</td></tr>";
+  });
+
+  html+="</table>";
+  document.getElementById("playersList").innerHTML=html;
+  document.getElementById("hostScores").innerHTML=
+   "<h3>🏆 Current Standings</h3>"+html;
+ });
+}
+
+function showScores() {
+ updatePlayerList();
+}
+
+function escapeHtml(s) {
+ return String(s).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",
+  '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+</script>
+</body>
+</html>
