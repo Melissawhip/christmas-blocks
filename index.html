@@ -428,7 +428,7 @@ async function startGame() {
  const data=snap.val();
  let next=data.gameNumber || 0;
 
- if(data.active) return;
+ if(data.active && !data.finished) return;
 
  if(next>=6) {
   await db.ref("rooms/"+room).update({finished:true});
