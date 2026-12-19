@@ -602,9 +602,17 @@ function updatePlayerList() {
 
   html+="</table>";
   document.getElementById("playersList").innerHTML=html;
+
+  const winner=document.getElementById("grandWinner");
+  const winnerHtml=winner ? winner.outerHTML : "";
+
   document.getElementById("hostScores").innerHTML=
-   "<h3>🏆 Current Standings</h3>"+html;
+   "<h3>🏆 Current Standings</h3>"+html+winnerHtml;
  });
+}
+
+function showScores() {
+ updatePlayerList();
 }
 
 function showScores() {
@@ -627,7 +635,7 @@ function declareGrandWinner() {
   const winner=players[0];
 
   document.getElementById("hostScores").innerHTML+=
-   "<h2>🏆 GRAND PRIZE WINNER: "+
+   "<h2 id='grandWinner'>🏆 GRAND PRIZE WINNER: "+
    escapeHtml(winner.name)+
    " — "+(winner.score||0)+" points!</h2>";
  });
