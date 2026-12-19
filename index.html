@@ -608,6 +608,28 @@ function showScores() {
  updatePlayerList();
 }
 
+function declareGrandWinner() {
+ if(!isHost) return;
+
+ db.ref("rooms/"+room+"/players").once("value").then(snap=>{
+  const players=Object.values(snap.val() || {});
+
+  if(players.length===0) return;
+
+  players.sort((a,b)=>{
+   if(b.score!==a.score) return b.score-a.score;
+   return (a.lastWinOrder||Infinity)-(b.lastWinOrder||Infinity);
+  });
+
+  const winner=players[0];
+
+  document.getElementById("hostScores").innerHTML+=
+   "<h2>🏆 GRAND PRIZE WINNER: "+
+   escapeHtml(winner.name)+
+   " — "+(winner.score||0)+" points!</h2>";
+ });
+}
+  
 function escapeHtml(s) {
  return String(s).replace(/[&<>"']/g,c=>({
   "&":"&amp;","<":"&lt;",">":"&gt;",
