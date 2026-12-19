@@ -146,6 +146,7 @@ td,th { padding:9px; border-bottom:1px solid #ddd; text-align:left; }
 <p id="calledName">Ready to play!</p>
 <button id="callButton" onclick="callPicture()">CALL NEXT PICTURE</button>
 <button id="startButton" onclick="startGame()">START / NEXT GAME</button>
+<button onclick="endGame()">END CURRENT GAME</button> 
 <button onclick="showScores()">REFRESH SCORES</button>
 </div>
 
@@ -334,11 +335,11 @@ async function joinRoom() {
    return;
   }
 
-  const data=snap.val();
-  if(data.active) {
-   document.getElementById("playerSetupMessage").textContent="This game has already started.";
-   return;
-  }
+ const data=snap.val();
+if(data.active || (data.gameNumber || 0)>0 || data.finished) {
+ document.getElementById("playerSetupMessage").textContent="This game has already started.";
+ return;
+}
 
   await db.ref("rooms/"+room+"/players/"+myId).set({
    name:myName,
@@ -398,7 +399,7 @@ function updateGameScreen() {
  if(isHost) {
   document.getElementById("gameTitle").textContent=gameNames[g] || "Game complete";
   document.getElementById("callButton").disabled=!active || called.length>=pictures.length;
-  document.getElementById("startButton").disabled=active;
+  document.getElementById("startButton").disabled=active || currentState.finished;
   document.getElementById("startButton").textContent=
    g===0 ? "START GAME 1" : "START NEXT GAME";
   document.getElementById("calledPicture").textContent=
@@ -421,6 +422,24 @@ function updateGameScreen() {
  updatePlayerList();
 }
 
+async function endGame() {
+ if(!isHost) return;
+
+ const snap=await db.ref("rooms/"+room).once("value");
+ const data=snap.val();
+ if(!data || !data.active) return;
+
+ const next=(data.gameNumber || 0)+1;
+
+ await db.ref("rooms/"+room).update({
+  active:false,
+  gameNumber:next,
+  finished:next>=6
+ });
+
+ if(next>=6) showScores();
+}
+  
 async function startGame() {
  if(!isHost) return;
 
@@ -428,7 +447,7 @@ async function startGame() {
  const data=snap.val();
  let next=data.gameNumber || 0;
 
- if(data.active && !data.finished) return;
+ if(data.active) return;
 
  if(next>=6) {
   await db.ref("rooms/"+room).update({finished:true});
