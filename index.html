@@ -569,10 +569,16 @@ async function awardWinner() {
 
  await playerRef.transaction(p=>{
   if(!p) return p;
+
   p.wonGames=p.wonGames || [];
+
   if(p.wonGames.includes(currentGame)) return;
+
   p.wonGames.push(currentGame);
   p.score=(p.score||0)+300;
+
+  p.lastWinOrder=Date.now();
+
   return p;
  });
 
