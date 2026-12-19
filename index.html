@@ -433,7 +433,10 @@ async function endGame() {
   finished:next>=6
  });
 
- if(next>=6) showScores();
+ if(next>=6) {
+  showScores();
+  declareGrandWinner();
+ }
 }
   
 async function startGame() {
