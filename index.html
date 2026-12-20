@@ -615,30 +615,38 @@ function showScores() {
  updatePlayerList();
 }
 
-function showScores() {
- updatePlayerList();
-}
-
-function declareGrandWinner() {
+async function declareGrandWinner() {
  if(!isHost) return;
 
- db.ref("rooms/"+room+"/players").once("value").then(snap=>{
-  const players=Object.values(snap.val() || {});
+ const snap=await db.ref("rooms/"+room+"/players").once("value");
+ const players=Object.values(snap.val() || {});
 
-  if(players.length===0) return;
+ if(players.length===0) return;
 
-  players.sort((a,b)=>{
-   if(b.score!==a.score) return b.score-a.score;
-   return (a.lastWinOrder||Infinity)-(b.lastWinOrder||Infinity);
-  });
+ players.sort((a,b)=>{
+  if((b.score||0)!==(a.score||0))
+   return (b.score||0)-(a.score||0);
 
-  const winner=players[0];
-
-  document.getElementById("hostScores").innerHTML+=
-   "<h2 id='grandWinner'>🏆 GRAND PRIZE WINNER: "+
-   escapeHtml(winner.name)+
-   " — "+(winner.score||0)+" points!</h2>";
+  return (a.lastWinOrder||Infinity)-(b.lastWinOrder||Infinity);
  });
+
+ const winner=players[0];
+
+ let html="<table><tr><th>Player</th><th>Score</th></tr>";
+
+ players.forEach(p=>{
+  html+="<tr><td>"+escapeHtml(p.name)+"</td><td>"+(p.score||0)+"</td></tr>";
+ });
+
+ html+="</table>";
+
+ document.getElementById("playersList").innerHTML=html;
+
+ document.getElementById("hostScores").innerHTML=
+  "<h3>🏆 Final Standings</h3>"+html+
+  "<h2 id='grandWinner'>🏆 GRAND PRIZE WINNER: "+
+  escapeHtml(winner.name)+
+  " — "+(winner.score||0)+" points!</h2>";
 }
   
 function escapeHtml(s) {
